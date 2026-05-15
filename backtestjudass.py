@@ -9,6 +9,7 @@ from datetime import datetime, timezone, timedelta
 import MetaTrader5 as mt5
 from dotenv import load_dotenv
 from strategyjudass import generate_signal, reset_session_memory, analyze_session, get_pip_size, to_ny, is_in_judas_window
+#from StrategyOTEv2 import analyze_ote as generate_signal
 from rich.console import Console
 from rich.table import Table
 from rich.panel import Panel
@@ -25,13 +26,15 @@ SERVER   = os.getenv("MT5_SERVER")
 
 #SYMBOLS        = ["XAUUSD"]
 #SYMBOLS        = ["BTCUSD" , "ETHUSD"]
-SYMBOLS        = ["USDJPY" , "EURJPY" , "CHFJPY"]
-#SYMBOLS        = ["EURUSD", "GBPUSD", "AUDUSD", "NZDUSD", "USDCAD", "XAUUSD" , "USDJPY" , "GBPJPY" , "EURJPY" , "AUDJPY" , "CHFJPY"]
+#SYMBOLS        = ["USDJPY" , "EURJPY" , "CHFJPY"]
+SYMBOLS        = ["EURUSD", "GBPUSD", "AUDUSD", "NZDUSD", "USDCAD", "XAUUSD" , "USDJPY" , "GBPJPY" , "EURJPY" , "AUDJPY" , "CHFJPY"]
+#SYMBOLS        = ["EURUSD", "GBPUSD", "AUDUSD", "NZDUSD", "USDCAD", "USDJPY" , "GBPJPY" , "EURJPY" , "CHFJPY"]
+#SYMBOLS        = ["AUDUSD", "NZDUSD", "USDCAD", "XAUUSD" , "USDJPY" , "GBPJPY" , "EURJPY" , "AUDJPY"]
 #SYMBOLS        = ["XAUUSD" , "USDJPY" , "GBPJPY" , "EURJPY" , "AUDJPY" , "CHFJPY"]
 TIMEFRAME      = mt5.TIMEFRAME_M5
 CANDLES_NEEDED = 300
-INITIAL_BALANCE = 1000
-RISK_PER_TRADE  = 0.03
+INITIAL_BALANCE = 500
+RISK_PER_TRADE  = 0.06
 
 SYMBOL_COLORS = {
     "EURUSD": "cyan",
