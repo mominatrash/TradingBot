@@ -18,6 +18,8 @@ from rich.panel import Panel
 from rich import box
 from rich.prompt import Prompt
 from rich.rule import Rule
+import msvcrt
+import math
 
 
 load_dotenv()
@@ -416,157 +418,182 @@ def place_order(symbol, signal):
 # ============================================================
 # LIVE TRADING DASHBOARD (GRID + CHECKLIST + TIMER)
 # ============================================================
+# ============================================================
+# LIVE TRADING DASHBOARD (PRO VERSION - ANTI FLICKER)
+# ============================================================
+# ============================================================
+# LIVE TRADING DASHBOARD (PRO VERSION - PAGINATION & ALERTS)
+# ============================================================
 from rich.live import Live
 from rich.layout import Layout
 from rich.text import Text
 from rich.console import Group
+from rich.align import Align
 
 def get_countdown_timer(now_utc):
     ny_time = to_ny(now_utc)
     h = ny_time.hour
-    
-    # التحقق مما إذا كنا حالياً داخل إحدى الجلستين (لندن 2-5 أو نيويورك 7-10)
-    if (2 <= h < 5) or (7 <= h < 10):
-        return "[bold green]KILLZONE ACTIVE[/]"
-    
-    # حساب الوقت المتبقي للجلسة القادمة
+    if (2 <= h < 5) or (7 <= h < 10): return "[bold white on dark_green] KILLZONE ACTIVE [/]"
     tomorrow = ny_time + timedelta(days=1 if h >= 10 else 0)
-    
-    if h < 2:
-        next_session = ny_time.replace(hour=2, minute=0, second=0, microsecond=0)
-    elif 5 <= h < 7:
-        next_session = ny_time.replace(hour=7, minute=0, second=0, microsecond=0)
-    else: # إذا انتهت جلسة نيويورك، ننتظر جلسة لندن في اليوم التالي
-        next_session = tomorrow.replace(hour=2, minute=0, second=0, microsecond=0)
-        
+    if h < 2: next_session = ny_time.replace(hour=2, minute=0, second=0, microsecond=0)
+    elif 5 <= h < 7: next_session = ny_time.replace(hour=7, minute=0, second=0, microsecond=0)
+    else: next_session = tomorrow.replace(hour=2, minute=0, second=0, microsecond=0)
     diff = next_session - ny_time
     hours, remainder = divmod(diff.seconds, 3600)
     minutes, seconds = divmod(remainder, 60)
-    return f"Next OTE Killzone in: [bold yellow]{hours:02d}h {minutes:02d}m {seconds:02d}s[/]"
+    return f"Next KZ: [bold yellow]{hours:02d}h {minutes:02d}m {seconds:02d}s[/]"
 
-def generate_checklist(stage, current_price, status_msg):
-    # خطوات استراتيجية OTE الصحيحة
-    steps =[
-        (1, "SCANNING IMPULSE LEG"),
-        (2, "MSS & DISPLACEMENT CONFIRMED"),
-        (3, "FVG OVERLAP DETECTED"),
-        (4, "WAITING 0.62 - 0.79 PULLBACK"),
-    ]
+def generate_checklist(sym_data):
+    stage = sym_data["stage"]
+    current_price = sym_data["price"]
     
-    lines =[]
+    # حساب النسبة المئوية ورسم شريط التقدم
+    stage_pct = {0: 0, 1: 25, 2: 50, 3: 75, 4: 90, 5: 100}
+    pct = stage_pct.get(stage, 0)
+    filled = int(pct / 10)
+    empty = 10 - filled
+    bar_color = "green" if pct == 100 else ("yellow" if pct >= 75 else "cyan")
+    progress_bar = Text.from_markup(f"[{bar_color}]{'■'*filled}[/][dim]{'■'*empty}[/] {pct}%\n")
+
+    steps = [(1, "Impulse Leg"), (2, "MSS & Disp."), (3, "FVG Overlap"), (4, "Wait 0.62 Retrace")]
+    lines = [progress_bar]
+    
     if stage == 0:
-        lines.append(Text("💤 Outside Killzone.", style="dim"))
+        lines.append(Text("💤 Out of Killzone", style="dim"))
+        lines.extend([Text("")] * 3) 
     elif stage == 5:
-        lines.append(Text("✅ OTE EXECUTED!", style="bold green"))
+        lines.append(Text(" ACTIVE TRADE ", style="bold white on dark_green"))
+        c = "bright_green" if sym_data.get('dir') == "LONG" else "bright_red"
+        lines.append(Text(f"Type : {sym_data.get('dir')}", style=f"bold {c}"))
+        lines.append(Text(f"Entry: {sym_data.get('entry', 0):.5f}", style="bold yellow"))
+        lines.append(Text(f"SL   : {sym_data.get('sl', 0):.5f}", style="bold red"))
+        lines.append(Text(f"TP   : {sym_data.get('tp', 0):.5f}", style="bold cyan"))
     else:
         for s_num, s_text in steps:
-            if stage > s_num:
-                lines.append(Text(f"[x] {s_text}", style="green"))
-            elif stage == s_num:
-                lines.append(Text(f"▶  {s_text} (Active)", style="bold yellow"))
-            else:
-                lines.append(Text(f"[ ] {s_text}", style="dim"))
-                
-    lines.append(Text(f"\nInfo: {status_msg}", style="cyan"))
+            if stage > s_num: lines.append(Text(f"✓ {s_text}", style="green"))
+            elif stage == s_num: lines.append(Text(f"▶ {s_text}", style="bold yellow"))
+            else: lines.append(Text(f"○ {s_text}", style="dim"))
+            
+    while len(lines) < 6: lines.append(Text(""))
     lines.append(Text(f"Price: {current_price:.5f}", style="bold white"))
     return Group(*lines)
 
 def run_forward_test(live=False):
-    mode_label = "[bold red]LIVE TRADING (REAL ORDERS)[/]" if live else "[bold yellow]PAPER TRADING (SIMULATION)[/]"
-    
+    mode_label = "[bold white on red] LIVE (REAL) [/]" if live else "[bold black on yellow] PAPER TRADING [/]"
     if live:
         console.print(Panel("[bold red]WARNING: Live trading is enabled.[/]", border_style="red"))
-        confirm = Prompt.ask("Type [bold]YES[/] to confirm", default="NO")
-        if confirm.upper() != "YES": return
+        if Prompt.ask("Type [bold]YES[/] to confirm", default="NO").upper() != "YES": return
 
-    GLOBAL_CANDLES_NEEDED = 100 
-    symbol_states = {sym: {"price": 0.0, "stage": 0, "status": "Loading..."} for sym in SYMBOLS}
+    symbol_states = {sym: {"price": 0.0, "stage": 0, "status": "Loading...", "dir": "", "entry": 0, "sl": 0, "tp": 0} for sym in SYMBOLS}
+    stop_event = threading.Event()
+    
+    # إعدادات الصفحات
+    ITEMS_PER_PAGE = 6
+    TOTAL_PAGES = math.ceil(len(SYMBOLS) / ITEMS_PER_PAGE)
+    state = {"current_page": 0}
+
+    # مسار (Thread) لقراءة أسهم الكيبورد والتنقل بين الصفحات
+    def key_listener():
+        while not stop_event.is_set():
+            if msvcrt.kbhit():
+                key = msvcrt.getch()
+                if key in (b'\xe0', b'\x00'): # الأسهم
+                    key = msvcrt.getch()
+                    if key == b'K': # سهم يسار
+                        state["current_page"] = max(0, state["current_page"] - 1)
+                    elif key == b'M': # سهم يمين
+                        state["current_page"] = min(TOTAL_PAGES - 1, state["current_page"] + 1)
+            time.sleep(0.05)
+
+    threading.Thread(target=key_listener, daemon=True).start()
 
     def generate_dashboard():
         now_utc = datetime.now(timezone.utc)
         ny = to_ny(now_utc)
         timer_str = get_countdown_timer(now_utc)
         
-        grid = Table.grid(expand=True, padding=(1, 2))
-        grid.add_column()
-        grid.add_column()
+        # رادار التنبيهات الشامل (يبحث عن الصفقات في كل العملات)
+        active_trades = [sym for sym, d in symbol_states.items() if d["stage"] == 5]
+        if active_trades:
+            alert_bar = f"[blink bold white on red] 🔔 ACTIVE TRADES: {', '.join(active_trades)} [/blink]"
+        else:
+            alert_bar = "[dim]No active trades right now.[/dim]"
 
-        panels =[]
-        for sym in SYMBOLS:
+        # شريط الهيدر (الصفحة الحالية، الوقت، والتنبيهات)
+        header = Table.grid(expand=True)
+        header.add_column(justify="left")
+        header.add_column(justify="center")
+        header.add_column(justify="right")
+        header.add_row(
+            f"{mode_label} | {timer_str}",
+            alert_bar,
+            f"[bold cyan]Page {state['current_page'] + 1} of {TOTAL_PAGES} (Use ⬅ ➡)[/]"
+        )
+
+        grid = Table.grid(expand=True, padding=(1, 2))
+        grid.add_column(); grid.add_column(); grid.add_column()
+
+        # استخراج عملات الصفحة الحالية فقط
+        start_idx = state["current_page"] * ITEMS_PER_PAGE
+        end_idx = start_idx + ITEMS_PER_PAGE
+        page_symbols = SYMBOLS[start_idx:end_idx]
+
+        panels = []
+        for sym in page_symbols:
             data = symbol_states[sym]
             color = SYMBOL_COLORS.get(sym, "white")
-            content = generate_checklist(data["stage"], data["price"], data["status"])
-            panels.append(Panel(content, title=f"[bold {color}]{sym}[/]", border_style=color, width=45))
+            if data["stage"] == 5: color = "green" # تلوين المربع كله بالأخضر إذا دخل صفقة
+            content = generate_checklist(data)
+            panels.append(Panel(content, title=f"[bold {color}]{sym}[/]", border_style=color, width=38, height=11))
 
-        for i in range(0, len(panels), 2):
-            if i + 1 < len(panels):
-                grid.add_row(panels[i], panels[i+1])
-            else:
-                grid.add_row(panels[i])
+        for i in range(0, len(panels), 3):
+            grid.add_row(*panels[i:i+3])
 
-        main_panel = Panel(
-            grid,
-            title=f"{mode_label} | NY Time: {ny.strftime('%H:%M:%S')} | {timer_str}",
-            border_style="yellow",
-            width=96 
+        return Panel(
+            Group(header, Rule(style="dim"), grid), 
+            title=f"ICT OTE Sniper Dashboard | NY: {ny.strftime('%H:%M:%S')}", 
+            border_style="cyan"
         )
-        return main_panel
-
-    # ========================================================
-    # 💡 الإضافة الجديدة: مسار منفصل (Thread) لمهام MT5 الثقيلة
-    # ========================================================
-    stop_event = threading.Event()
 
     def fetch_data_loop():
         while not stop_event.is_set():
             try:
                 now_utc = datetime.now(timezone.utc)
                 for sym in SYMBOLS:
-                    rates = mt5.copy_rates_from_pos(sym, mt5.TIMEFRAME_M5, 0, GLOBAL_CANDLES_NEEDED)
-                    if rates is None or len(rates) < 10:
-                        continue
-
-                    candles = [
-                        {"time": r['time'], "open": r['open'], "high": r['high'], "low": r['low'], "close": r['close']}
-                        for r in rates
-                    ]
+                    rates = mt5.copy_rates_from_pos(sym, mt5.TIMEFRAME_M5, 0, 100)
+                    if rates is None or len(rates) < 10: continue
+                    candles = [{"time": r['time'], "open": r['open'], "high": r['high'], "low": r['low'], "close": r['close']} for r in rates]
                     
                     tick = mt5.symbol_info_tick(sym)
-                    # معالجة الخطأ الحرج في حال انقطاع اتصال MT5 فجأة
-                    if tick is None:
-                        continue
+                    if tick is None: continue
                         
                     current_price = tick.bid
                     symbol_states[sym]["price"] = current_price
                     
                     signal = generate_signal(candles[:-1], current_price, now_utc, sym)
-                    
                     symbol_states[sym]["stage"] = signal["stage"]
                     symbol_states[sym]["status"] = signal["status"]
 
-                    if signal["signal"]:
+                    if signal.get("signal"):
+                        symbol_states[sym]["dir"]   = signal["signal"]
+                        symbol_states[sym]["entry"] = signal["entry"]
+                        symbol_states[sym]["sl"]    = signal["stop_loss"]
+                        symbol_states[sym]["tp"]    = signal["take_profit"]
                         if live: place_order(sym, signal)
-                        
-            except Exception as e:
-                # تجاوز الأخطاء العابرة كي لا تتوقف الحلقة
-                pass 
-            
-            # استراحة لمدة ثانية للـ MT5 كي لا نحظر أنفسنا
+            except Exception: pass 
             time.sleep(1)
 
-    # بدء تشغيل المسار الخلفي
     worker_thread = threading.Thread(target=fetch_data_loop, daemon=True)
     worker_thread.start()
-    # ========================================================
 
-    # تحديث الشاشة فقط أصبح أسرع وسلساً (بدون انتظار أوامر MT5)
-    with Live(generate_dashboard(), refresh_per_second=4) as live_display:
+    # استخدام screen=True يمنع الفليكرينج نهائياً ويحول الكونسول لتطبيق شاشة كاملة
+    with Live(generate_dashboard(), refresh_per_second=4, screen=True) as live_display:
         try:
             while True:
                 live_display.update(generate_dashboard())
-                time.sleep(0.25) # تحديث الشاشة بسرعة وسلاسة تامة
+                time.sleep(0.25)
         except KeyboardInterrupt:
-            stop_event.set() # إيقاف المسار الخلفي بأمان
+            stop_event.set()
             worker_thread.join(timeout=1)
                 
     console.print(Rule("[bold red]Live Session Stopped[/]"))

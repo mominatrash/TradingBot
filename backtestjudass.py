@@ -27,14 +27,47 @@ SERVER   = os.getenv("MT5_SERVER")
 #SYMBOLS        = ["XAUUSD"]
 #SYMBOLS        = ["BTCUSD" , "ETHUSD"]
 #SYMBOLS        = ["USDJPY" , "EURJPY" , "CHFJPY"]
-SYMBOLS        = ["EURUSD", "GBPUSD", "AUDUSD", "NZDUSD", "USDCAD", "XAUUSD" , "USDJPY" , "GBPJPY" , "EURJPY" , "AUDJPY" , "CHFJPY"]
-#SYMBOLS        = ["EURUSD", "GBPUSD", "AUDUSD", "NZDUSD", "USDCAD", "USDJPY" , "GBPJPY" , "EURJPY" , "CHFJPY"]
+#SYMBOLS        = ["EURUSD", "GBPUSD", "AUDUSD", "NZDUSD", "USDCAD", "XAUUSD" , "USDJPY" , "GBPJPY" , "EURJPY" , "AUDJPY" , "CHFJPY" , "US30" , "US500" , "USTEC"]
+
+#مصفوفة الأزواج الذهبية (نسبة نجاح 50% فما فوق بناءً على الباك تست السنوي)
+SYMBOLS = [
+    "EURUSD", "AUDUSD", "NZDUSD", "USDCAD", "XAUUSD", 
+    "USDJPY", "GBPJPY", "EURJPY", "AUDJPY", "US30", 
+    "US500", "USTEC", "EURGBP", "EURAUD", "EURNZD", 
+    "GBPNZD", "AUDNZD", "AUDCHF", "NZDCAD", "NZDCHF", 
+    "NZDJPY"
+]
+
+# SYMBOLS = [
+#     "EURUSD", "GBPUSD", "AUDUSD", "NZDUSD", "USDCAD", "XAUUSD", "USDJPY", 
+#     "GBPJPY", "EURJPY", "AUDJPY", "CHFJPY", "US30", "US500", "USTEC",
+#     "USDCHF", "EURGBP", "EURAUD", "EURNZD", "EURCAD", "EURCHF", "GBPAUD", 
+#     "GBPNZD", "GBPCAD", "GBPCHF", "AUDCAD", "AUDNZD", "AUDCHF", "NZDCAD", 
+#     "NZDCHF", "CADCHF", "NZDJPY", "CADJPY",
+#     "USDSGD", "USDHKD", "USDCNH", "USDMXN", "USDTRY", "USDZAR", "USDSEK", 
+#     "USDNOK", "USDDKK", "EURSEK", "EURNOK", "EURTRY", "EURZAR", "GBPSEK", 
+#     "GBPNOK", "AUDSGD", "NZDSGD", "SGDJPY",
+#     "BTCUSD", "ETHUSD", "SOLUSD", "XRPUSD", "ADAUSD", "DOTUSD", "LTCUSD", 
+#     "LINKUSD", "AVAXUSD", "DOGEUSD", "BNBUSD", "TRXUSD",
+#     "XAGUSD", "UKOIL", "USOIL", "NGAS", "XPTUSD", "XPDUSD",
+#     "DE40", "UK100", "FR40", "EU50", "JP225", "HK50", "AUS200"
+# ]
+
+# SYMBOLS = [
+#     "EURUSD", "GBPUSD", "AUDUSD", "NZDUSD", "USDCAD", "XAUUSD", "USDJPY", 
+#     "GBPJPY", "EURJPY", "AUDJPY", "CHFJPY", "US30", "US500", "USTEC",
+#     "USDCHF", "EURGBP", "EURAUD", "EURNZD", "EURCAD", "EURCHF", "GBPAUD", 
+#     "GBPNZD", "GBPCAD", "GBPCHF", "AUDCAD", "AUDNZD", "AUDCHF", "NZDCAD", 
+#     "NZDCHF", "CADCHF", "NZDJPY", "CADJPY" 
+# ]
+
+#SYMBOLS        = ["EURUSD", "GBPUSD", "AUDUSD", "NZDUSD", "USDCAD", "USDJPY" , "GBPJPY" , "EURJPY" , "CHFJPY" , "USTEC" , "US30" , "US500"]
 #SYMBOLS        = ["AUDUSD", "NZDUSD", "USDCAD", "XAUUSD" , "USDJPY" , "GBPJPY" , "EURJPY" , "AUDJPY"]
 #SYMBOLS        = ["XAUUSD" , "USDJPY" , "GBPJPY" , "EURJPY" , "AUDJPY" , "CHFJPY"]
 TIMEFRAME      = mt5.TIMEFRAME_M5
 CANDLES_NEEDED = 300
 INITIAL_BALANCE = 500
-RISK_PER_TRADE  = 0.06
+RISK_PER_TRADE  = 0.03
 
 SYMBOL_COLORS = {
     "EURUSD": "cyan",
@@ -136,8 +169,14 @@ def backtest_symbol_sessions(symbol, candles, days):
         m   = ny.hour * 60 + ny.minute
         day = ny.strftime('%Y-%m-%d')
 
-        # Only keep Judas window candles (00:00–05:00 NY)
-        if 0 <= m < 300:
+        # # Only keep Judas window candles (00:00–05:00 NY)
+        # if 0 <= m < 300:
+        #     if day not in sessions:
+        #         sessions[day] = []
+        #     sessions[day].append(c)
+
+        # التعديل هنا: نربط الباك تست بالأزرار الموجودة في ملف الاستراتيجية
+        if is_in_judas_window(dt):
             if day not in sessions:
                 sessions[day] = []
             sessions[day].append(c)

@@ -24,10 +24,25 @@ def get_session_id(dt_utc):
     ny = to_ny(dt_utc)
     return ny.strftime('%Y-%m-%d')
 
+ENABLE_LONDON   = True   # اجعلها False لإلغاء جلسة لندن
+ENABLE_NEW_YORK = True   # اجعلها False لإلغاء جلسة نيويورك
+
 def is_in_judas_window(dt_utc):
     ny  = to_ny(dt_utc)
     m   = ny.hour * 60 + ny.minute
-    return 0 <= m < 300
+       # 1. جلسة لندن (كما كانت في كودك القديم من 00:00 إلى 05:00)
+    in_london = (0 <= m < 300)
+    
+    # 2. جلسة نيويورك (من 07:00 إلى 11:00 صباحاً بتوقيت نيويورك)
+    in_new_york = (420 <= m < 660)
+    
+    if ENABLE_LONDON and in_london:
+        return True
+    if ENABLE_NEW_YORK and in_new_york:
+        return True
+        
+    return False
+    #return 0 <= m < 300
 
 def get_swings(candles):
     highs, lows = [],[]
@@ -173,8 +188,9 @@ def generate_signal(candles, current_price, current_time_utc, symbol=""):
     for c in candles:
         dt  = datetime.fromtimestamp(c['time'], tz=timezone.utc)
         ny  = to_ny(dt)
-        m   = ny.hour * 60 + ny.minute
-        if ny.strftime('%Y-%m-%d') == session_id and 0 <= m < 300:
+        
+        # التعديل هنا: البوت الآن يجمع الشموع بناءً على الجلسات التي فعلتها أنت!
+        if ny.strftime('%Y-%m-%d') == session_id and is_in_judas_window(dt):
             session_candles.append(c)
 
     analysis = analyze_session(session_candles, pip_size)
