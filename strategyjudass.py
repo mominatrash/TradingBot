@@ -10,6 +10,7 @@ MIN_SWEEP_PIPS = 8
 MIN_FVG_PIPS   = 1.0     
 SL_BUFFER_PIPS = 5      
 MAX_SL_PIPS    = 20.0    # أقصى حد لوقف الخسارة 
+MIN_SL_PIPS    = 8.0
 
 def get_pip_size(price):
     return PIP_GOLD if price > 1000 else PIP_FOREX
@@ -113,12 +114,14 @@ def analyze_session(session_candles, pip_size):
         if direction == "SHORT":
             gap = c1['low'] - c3['high']
             if gap >= min_fvg:
-                fvg = {"type": "Bearish FVG", "top": c1['low'], "bottom": c3['high'], "entry_price": c1['low'], "gap_pips": round(gap/pip_size, 1)}
+                mid_fvg = (c1['low'] + c3['high']) / 2
+                fvg = {"type": "Bearish FVG", "top": c1['low'], "bottom": c3['high'], "entry_price": mid_fvg, "gap_pips": round(gap/pip_size, 1)}
                 break 
         else:
             gap = c3['low'] - c1['high']
             if gap >= min_fvg:
-                fvg = {"type": "Bullish FVG", "top": c3['low'], "bottom": c1['high'], "entry_price": c1['high'], "gap_pips": round(gap/pip_size, 1)}
+                mid_fvg = (c3['low'] + c1['high']) / 2
+                fvg = {"type": "Bullish FVG", "top": c3['low'], "bottom": c1['high'], "entry_price": mid_fvg, "gap_pips": round(gap/pip_size, 1)}
                 break
 
     if fvg is None:
@@ -203,7 +206,7 @@ def generate_signal(candles, current_price, current_time_utc, symbol=""):
 
     fvg    = setup["fvg"]
     tol    = 2 * pip_size
-    in_fvg = (fvg["bottom"] - tol) <= current_price <= (fvg["top"] + tol)
+    in_fvg = (fvg["bottom"] <= current_price <= fvg["top"])
 
     if not in_fvg:
         return result

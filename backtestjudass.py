@@ -9,13 +9,14 @@ from datetime import datetime, timezone, timedelta
 import MetaTrader5 as mt5
 from dotenv import load_dotenv
 from strategyjudass import generate_signal, reset_session_memory, analyze_session, get_pip_size, to_ny, is_in_judas_window
-#from StrategyOTEv2 import analyze_ote as generate_signal
 from rich.console import Console
 from rich.table import Table
 from rich.panel import Panel
 from rich import box
 from rich.prompt import Prompt
 from rich.rule import Rule
+from TrailingStop import TrailingStopManager
+import requests
 
 
 load_dotenv()
@@ -540,7 +541,108 @@ def generate_checklist(stage, current_price, status_msg):
     lines.append(Text(f"Price: {current_price:.5f}", style="bold white"))
     return Group(*lines)
 
+# def run_forward_test(live=False):
+#     mode_label = "[bold red]LIVE TRADING (REAL ORDERS)[/]" if live else "[bold yellow]PAPER TRADING (SIMULATION)[/]"
+    
+#     if live:
+#         console.print(Panel("[bold red]WARNING: Live trading is enabled.[/]", border_style="red"))
+#         confirm = Prompt.ask("Type [bold]YES[/] to confirm", default="NO")
+#         if confirm.upper() != "YES": return
+
+#     GLOBAL_CANDLES_NEEDED = 100 
+#     symbol_states = {sym: {"price": 0.0, "stage": 0, "status": "Loading..."} for sym in SYMBOLS}
+
+#     def generate_dashboard():
+#         now_utc = datetime.now(timezone.utc)
+#         ny = to_ny(now_utc)
+#         timer_str = get_countdown_timer(now_utc)
+        
+#         grid = Table.grid(expand=True, padding=(1, 2))
+#         grid.add_column()
+#         grid.add_column()
+
+#         panels =[]
+#         for sym in SYMBOLS:
+#             data = symbol_states[sym]
+#             color = SYMBOL_COLORS.get(sym, "white")
+#             content = generate_checklist(data["stage"], data["price"], data["status"])
+#             panels.append(Panel(content, title=f"[bold {color}]{sym}[/]", border_style=color, width=45))
+
+#         for i in range(0, len(panels), 2):
+#             if i + 1 < len(panels):
+#                 grid.add_row(panels[i], panels[i+1])
+#             else:
+#                 grid.add_row(panels[i])
+
+#         main_panel = Panel(
+#             grid,
+#             title=f"{mode_label} | NY Time: {ny.strftime('%H:%M:%S')} | {timer_str}",
+#             border_style="yellow",
+#             width=96 
+#         )
+#         return main_panel
+
+#     # ========================================================
+#     # 💡 الإضافة الجديدة: مسار منفصل (Thread) لمهام MT5 الثقيلة
+#     # ========================================================
+#     stop_event = threading.Event()
+
+#     def fetch_data_loop():
+#         while not stop_event.is_set():
+#             try:
+#                 now_utc = datetime.now(timezone.utc)
+#                 for sym in SYMBOLS:
+#                     rates = mt5.copy_rates_from_pos(sym, mt5.TIMEFRAME_M5, 0, GLOBAL_CANDLES_NEEDED)
+#                     if rates is None or len(rates) < 10:
+#                         continue
+
+#                     candles = [
+#                         {"time": r['time'], "open": r['open'], "high": r['high'], "low": r['low'], "close": r['close']}
+#                         for r in rates
+#                     ]
+                    
+#                     tick = mt5.symbol_info_tick(sym)
+#                     # معالجة الخطأ الحرج في حال انقطاع اتصال MT5 فجأة
+#                     if tick is None:
+#                         continue
+                        
+#                     current_price = tick.bid
+#                     symbol_states[sym]["price"] = current_price
+                    
+#                     signal = generate_signal(candles[:-1], current_price, now_utc, sym)
+                    
+#                     symbol_states[sym]["stage"] = signal["stage"]
+#                     symbol_states[sym]["status"] = signal["status"]
+
+#                     if signal["signal"]:
+#                         if live: place_order(sym, signal)
+                        
+#             except Exception as e:
+#                 # تجاوز الأخطاء العابرة كي لا تتوقف الحلقة
+#                 pass 
+            
+#             # استراحة لمدة ثانية للـ MT5 كي لا نحظر أنفسنا
+#             time.sleep(1)
+
+#     # بدء تشغيل المسار الخلفي
+#     worker_thread = threading.Thread(target=fetch_data_loop, daemon=True)
+#     worker_thread.start()
+#     # ========================================================
+
+#     # تحديث الشاشة فقط أصبح أسرع وسلساً (بدون انتظار أوامر MT5)
+#     with Live(generate_dashboard(), refresh_per_second=4) as live_display:
+#         try:
+#             while True:
+#                 live_display.update(generate_dashboard())
+#                 time.sleep(0.25) # تحديث الشاشة بسرعة وسلاسة تامة
+#         except KeyboardInterrupt:
+#             stop_event.set() # إيقاف المسار الخلفي بأمان
+#             worker_thread.join(timeout=1)
+                
+#     console.print(Rule("[bold red]Live Session Stopped[/]"))
+
 def run_forward_test(live=False):
+    import requests # أضفناها هنا لضمان عملها
     mode_label = "[bold red]LIVE TRADING (REAL ORDERS)[/]" if live else "[bold yellow]PAPER TRADING (SIMULATION)[/]"
     
     if live:
@@ -548,48 +650,19 @@ def run_forward_test(live=False):
         confirm = Prompt.ask("Type [bold]YES[/] to confirm", default="NO")
         if confirm.upper() != "YES": return
 
-    GLOBAL_CANDLES_NEEDED = 100 
+    GLOBAL_CANDLES_NEEDED = 300 
     symbol_states = {sym: {"price": 0.0, "stage": 0, "status": "Loading..."} for sym in SYMBOLS}
 
-    def generate_dashboard():
-        now_utc = datetime.now(timezone.utc)
-        ny = to_ny(now_utc)
-        timer_str = get_countdown_timer(now_utc)
-        
-        grid = Table.grid(expand=True, padding=(1, 2))
-        grid.add_column()
-        grid.add_column()
-
-        panels =[]
-        for sym in SYMBOLS:
-            data = symbol_states[sym]
-            color = SYMBOL_COLORS.get(sym, "white")
-            content = generate_checklist(data["stage"], data["price"], data["status"])
-            panels.append(Panel(content, title=f"[bold {color}]{sym}[/]", border_style=color, width=45))
-
-        for i in range(0, len(panels), 2):
-            if i + 1 < len(panels):
-                grid.add_row(panels[i], panels[i+1])
-            else:
-                grid.add_row(panels[i])
-
-        main_panel = Panel(
-            grid,
-            title=f"{mode_label} | NY Time: {ny.strftime('%H:%M:%S')} | {timer_str}",
-            border_style="yellow",
-            width=96 
-        )
-        return main_panel
-
-    # ========================================================
-    # 💡 الإضافة الجديدة: مسار منفصل (Thread) لمهام MT5 الثقيلة
-    # ========================================================
     stop_event = threading.Event()
 
     def fetch_data_loop():
+        trail_manager = TrailingStopManager()
         while not stop_event.is_set():
             try:
                 now_utc = datetime.now(timezone.utc)
+                ny_time = to_ny(now_utc)
+                timer_str = get_countdown_timer(now_utc)
+
                 for sym in SYMBOLS:
                     rates = mt5.copy_rates_from_pos(sym, mt5.TIMEFRAME_M5, 0, GLOBAL_CANDLES_NEEDED)
                     if rates is None or len(rates) < 10:
@@ -601,42 +674,67 @@ def run_forward_test(live=False):
                     ]
                     
                     tick = mt5.symbol_info_tick(sym)
-                    # معالجة الخطأ الحرج في حال انقطاع اتصال MT5 فجأة
                     if tick is None:
                         continue
                         
                     current_price = tick.bid
-                    symbol_states[sym]["price"] = current_price
                     
                     signal = generate_signal(candles[:-1], current_price, now_utc, sym)
                     
+                    # === الإضافة الجديدة: حساب المسافة لنقطة الدخول (بدون عجقة) ===
+                    dist_pips = None
+                    if signal["stage"] == 4 and "Waiting Entry at" in signal["status"]:
+                        try:
+                            # نستخرج السعر المستهدف من رسالة البوت تلقائياً
+                            entry_price = float(signal["status"].split("at")[-1].strip())
+                            pip_size = 0.1 if current_price > 1000 else 0.0001
+                            dist_pips = round(abs(current_price - entry_price) / pip_size, 1)
+                        except:
+                            pass
+                    # ==============================================================
+                            
+                    symbol_states[sym]["price"] = current_price
                     symbol_states[sym]["stage"] = signal["stage"]
                     symbol_states[sym]["status"] = signal["status"]
+                    symbol_states[sym]["dist_pips"] = dist_pips # حفظنا المسافة لنرسلها للويب
 
                     if signal["signal"]:
                         if live: place_order(sym, signal)
-                        
+                
+                payload = {
+                    "ny_time": ny_time.strftime('%H:%M:%S'),
+                    "timer_str": timer_str,
+                    "mode_label": mode_label,
+                    "symbols": symbol_states
+                }
+                
+                try:
+                    requests.post('http://127.0.0.1:5000/api/update', json=payload, timeout=0.5)
+                except requests.exceptions.RequestException:
+                    pass
+
             except Exception as e:
-                # تجاوز الأخطاء العابرة كي لا تتوقف الحلقة
                 pass 
             
-            # استراحة لمدة ثانية للـ MT5 كي لا نحظر أنفسنا
+            trail_manager.update_all()
+ 
             time.sleep(1)
 
     # بدء تشغيل المسار الخلفي
     worker_thread = threading.Thread(target=fetch_data_loop, daemon=True)
     worker_thread.start()
-    # ========================================================
 
-    # تحديث الشاشة فقط أصبح أسرع وسلساً (بدون انتظار أوامر MT5)
-    with Live(generate_dashboard(), refresh_per_second=4) as live_display:
-        try:
-            while True:
-                live_display.update(generate_dashboard())
-                time.sleep(0.25) # تحديث الشاشة بسرعة وسلاسة تامة
-        except KeyboardInterrupt:
-            stop_event.set() # إيقاف المسار الخلفي بأمان
-            worker_thread.join(timeout=1)
+    # واجهة التيرمينال أصبحت هادئة جداً وتخبرك بالتوجه للمتصفح
+    console.print("\n[bold green]✅ Bot is running in the background![/]")
+    console.print("[bold cyan]👉 Open http://127.0.0.1:5000 in your web browser to see the live dashboard.[/]")
+    console.print("[dim]Press Ctrl+C to stop the bot.[/dim]\n")
+
+    try:
+        while True:
+            time.sleep(1) # البوت يعمل بصمت في التيرمينال
+    except KeyboardInterrupt:
+        stop_event.set() 
+        worker_thread.join(timeout=1)
                 
     console.print(Rule("[bold red]Live Session Stopped[/]"))
 
